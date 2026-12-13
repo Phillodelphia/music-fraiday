@@ -31,7 +31,10 @@
   <button id="skip">Skip to list</button>
 </section>
 
-<p id="ended" hidden>Voting has ended.</p>
+<section id="results" hidden>
+  <h2 id="winner"></h2>
+  <ol id="ranking"></ol>
+</section>
 <p id="message"></p>
 
 <script src="/common.js"></script>
@@ -131,6 +134,26 @@
     show(index);
   }
 
+  let results = null;
+
+  async function loadResults() {
+    results = await api(`${sessionPath}/results`);
+    const top = results[0]?.votes ?? 0;
+    const winners = results.filter((song) => top > 0 && song.votes === top);
+    $("winner").textContent = winners.length
+      ? `Winner: ${winners.map((song) => song.name).join(" & ")}`
+      : "No votes were cast";
+    $("ranking").replaceChildren(...results.map((song) => {
+      const item = document.createElement("li");
+      const a = document.createElement("a");
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      setLink(a, urls(song).link);
+      item.append(`${song.name}, votes: ${song.votes} `, a);
+      return item;
+    }));
+  }
+
   async function refresh() {
     const { theme, status, songCount, me } = await api(sessionPath);
     $("theme").textContent = theme;
@@ -149,7 +172,8 @@
       stopPlayer();
     }
     $("voting").hidden = status !== "voting";
-    $("ended").hidden = status !== "results";
+    if (status === "results" && !results) await loadResults();
+    $("results").hidden = status !== "results";
   }
 
   async function run(action) {

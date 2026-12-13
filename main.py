@@ -285,6 +285,32 @@ def add_vote(session_id: str, body: VoteRequest, request: Request):
 
 @app.get("/api/sessions/{session_id}/results")
 def get_results(session_id: str):
-    return
+    with database() as db:
+        session = getSession(session_id, db)
+        if session[1] != "results":
+            raise HTTPException(409, "ERROR: Results not available yet")
+        result = db.execute(
+            """
+            SELECT s.position, s.source, s.track_id, p.display_name, count(v.voter_id) AS votes
+            FROM submissions s
+            JOIN participants p ON p.id = s.participant_id
+            LEFT JOIN votes v ON v.submission_id = s.id
+            WHERE p.session_id = ?
+            GROUP BY s.id, p.display_name
+            ORDER BY votes DESC, s.position
+            """,
+            (session_id,),
+        ).fetchall()
+
+        return [
+        {
+            "position": position,
+            "source": source,
+            "trackId": track_id,
+            "name": name,
+            "votes": votes
+        }
+        for position, source, track_id, name, votes in result
+    ]
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "public", html=True), name="public")
