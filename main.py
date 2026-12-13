@@ -165,7 +165,8 @@ def get_songs(session_id: str, request: Request):
             raise HTTPException(409, "Not able to list all songs during submission phase")
         player = getPlayer(session_id, token, db)
         songs = db.execute(
-            """SELECT s.id, s.position, s.source, s.track_id, s.participant_id
+            """SELECT s.id, s.position, s.source, s.track_id,
+                      s.title, s.artist, s.thumbnail, s.participant_id
                  FROM submissions s JOIN participants p ON p.id = s.participant_id
                 WHERE p.session_id = ?
                 ORDER BY s.position""",
@@ -180,15 +181,19 @@ def get_songs(session_id: str, request: Request):
             ).fetchone()
             if vote:
                 voted_id = vote[0]
+
     return [
         {
             "position": position,
             "source": source,
             "trackId": track_id,
+            "title": title,
+            "artist": artist,
+            "thumbnail": thumbnail,
             "mine": player is not None and participant_id == player[0],
             "voted": song_id == voted_id,
         }
-        for song_id, position, source, track_id, participant_id in songs
+        for song_id, position, source, track_id, title, artist, thumbnail, participant_id in songs
     ]
 
 @app.put("/api/sessions/{session_id}/song")

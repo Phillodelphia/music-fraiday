@@ -15,7 +15,7 @@ body {
 }
 
 h1, h2 { text-align: center; color: var(--accent); }
-a { color: var(--accent); word-break: break-all; }
+a { color: var(--accent); overflow-wrap: anywhere; }
 
 form, section, #links {
   background: var(--card);
@@ -50,46 +50,106 @@ button:disabled { opacity: .4; cursor: default; }
 li { margin-bottom: .75rem; }
 #message { color: #ff8a9b; text-align: center; }
 
-/* ---------- Voting slideshow ---------- */
-#voting { background-size: cover; background-position: center; }
+/* ---------- Voting: slideshow and list ---------- */
+/* Use the whole window while voting */
+body:has(#voting:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+body:has(#voting:not([hidden])) p { margin: .25rem 0; }
+body:has(#voting:not([hidden])) #join { margin: 0; padding: .5rem 1rem; }
+body:has(#voting:not([hidden])) #join input { width: auto; margin: 0 .5rem; padding: .3rem .6rem; }
+body:has(#voting:not([hidden])) #join button { padding: .3rem .8rem; }
+body:has(#voting:not([hidden])) > h1,
+body:has(#voting:not([hidden])) > #count { display: none; }
+
+/* A fixed height, so the buttons stay in the same place */
+#voting {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  flex: 1;            /* fills the rest of the window */
+  min-height: 26rem;
+  margin: .5rem 0 0;
+  background-size: cover;
+  background-position: center;
+}
+
+#slideTitle { margin: 0 0 1rem; }
+
+#slide {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);   /* left 70%, right 30% */
+  grid-template-rows: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.media { display: flex; flex-direction: column; min-height: 0; text-align: center; }
+#player { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#player:empty { display: none; }
+#player:empty + p { margin: auto; font-size: 1.5rem; }   /* links without a player */
+#player iframe.youtube { height: 100%; }
+#player iframe.spotify { height: min(352px, 100%); }
 
 .info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: auto;
   background: rgba(255, 255, 255, .08);
   border: 1px solid rgba(255, 255, 255, .15);
   border-radius: 1rem;
   padding: 1rem 1.25rem;
   backdrop-filter: blur(8px);
 }
+.info h3 { margin: .5rem 0; font-size: clamp(1.25rem, 2.5vw, 2.5rem); }
 
-.info h3 { margin: .5rem 0; }
-.controls { text-align: center; }
-
-/* ---------- Presentation (full screen) ---------- */
-#voting:fullscreen {
+#list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; }
+#list li {
   display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: 3vw;
-  margin: 0;
-  border-radius: 0;
-  overflow: auto;
-}
-
-#voting:fullscreen #slide {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);   /* left 70%, right 30% */
-  gap: 2vw;
   align-items: center;
+  gap: 1rem;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid transparent;
+  border-radius: .8rem;
+  padding: .6rem;
 }
+#list li.voted { border-color: var(--accent); }
+.number { min-width: 2rem; font-weight: 600; }
+.thumb {
+  flex: none;
+  width: 6rem;
+  height: 4rem;
+  display: grid;
+  place-items: center;
+  background: var(--bg) center / cover;
+  border-radius: .5rem;
+}
+.text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 
-#voting:fullscreen .media { text-align: center; font-size: 1.25rem; }
-#voting:fullscreen iframe.youtube { aspect-ratio: 16 / 9; height: auto; max-height: 65vh; }
-#voting:fullscreen iframe.spotify { height: 352px; }
-#voting:fullscreen .info { align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
-#voting:fullscreen .info h3 { font-size: 2.5vw; }
-#voting:fullscreen .info p { font-size: 1.4vw; }
-#voting:fullscreen #list { flex: 1; font-size: 1.4rem; }
+.controls { text-align: center; padding-top: .75rem; }
+
+#voting:fullscreen { margin: 0; padding: 3vw; border-radius: 0; }
 #voting:fullscreen #fullscreen { display: none; }   /* Esc leaves full screen */
+
+/* Phones: info goes under the player */
+@media (max-width: 700px) {
+  #slide { display: flex; flex-direction: column; }
+  .media { flex: none; }
+  #player iframe.youtube { height: auto; aspect-ratio: 16 / 9; }
+  #player iframe.spotify { height: 152px; }
+  .info { flex: none; overflow: visible; }
+  .thumb { width: 4rem; height: 3rem; }
+  .number { display: none; }
+}
 
 [hidden] { display: none !important; }

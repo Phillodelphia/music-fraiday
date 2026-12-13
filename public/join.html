@@ -33,7 +33,7 @@
       <p id="songSource"></p>
     </aside>
   </div>
-  <ol id="list" hidden></ol>
+  <ul id="list" hidden></ul>
   <div class="controls">
     <button id="prev">← Back</button>
     <button id="next">Next →</button>
@@ -101,25 +101,42 @@
     shown = "";
   }
 
+  function element(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
+  }
+
+  // One row per song: thumbnail, title and artist, and the vote button
   function renderList() {
     $("list").replaceChildren(...songs.map((song) => {
-      const item = document.createElement("li");
-      item.value = song.position;
-      const a = document.createElement("a");
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      setLink(a, urls(song).link);
-      if (song.title) a.textContent = song.title;
-      item.append(a);
+      const item = element("li", song.voted ? "voted" : "");
+
+      const thumb = element("div", "thumb", "♪");
+      if (song.thumbnail) {
+        thumb.textContent = "";
+        thumb.style.backgroundImage = `url(${JSON.stringify(song.thumbnail)})`;
+      }
+
+      const link = element("a");
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      setLink(link, urls(song).link);
+      if (song.title) link.textContent = song.title;
+
+      const text = element("div", "text");
+      text.append(link, element("small", "", song.artist));
+      item.append(element("span", "number", `#${song.position}`), thumb, text);
+
       if (joined) {
-        const button = document.createElement("button");
-        button.textContent = song.mine ? "Your song" : song.voted ? "Voted ✓" : "Vote";
+        const button = element("button", "", song.mine ? "Your song" : song.voted ? "Voted ✓" : "Vote");
         button.disabled = song.mine;
         button.onclick = () => run(async () => {
           await api(`${sessionPath}/vote`, "PUT", { position: song.position });
           await loadSongs();
         });
-        item.append(" ", button);
+        item.append(button);
       }
       return item;
     }));
