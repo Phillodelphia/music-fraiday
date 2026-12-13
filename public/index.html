@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music night</title>
+<link rel="stylesheet" href="/style.css">
+<h1>Music night</h1>
+
+<form id="create">
+  <label>Theme <input id="theme" maxlength="100" required></label>
+  <button>Create session</button>
+</form>
+
+<div id="links" hidden>
+  <p>Share this:<br><a id="join"></a></p>
+  <p>Your admin link (keep it to yourself):<br><a id="admin"></a></p>
+</div>
+<p id="message"></p>
+
+<script src="/common.js"></script>
+<script>
+  $("create").onsubmit = async (event) => {
+    event.preventDefault();
+    try {
+      const { id, adminToken } = await api("/api/sessions", "POST", { theme: $("theme").value });
+      $("join").href = $("join").textContent = `${location.origin}/join.html?s=${id}`;
+      $("admin").href = $("admin").textContent = `${location.origin}/admin.html?s=${id}#${adminToken}`;
+      $("create").hidden = true;
+      $("links").hidden = false;
+    } catch (err) {
+      showMessage(err.message);
+    }
+  };
+</script>

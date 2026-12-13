@@ -1,0 +1,67 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join music night</title>
+<link rel="stylesheet" href="/style.css">
+<h1 id="theme">Loading…</h1>
+<p id="count"></p>
+
+<form id="join" hidden>
+  <label>Username <input id="name" maxlength="30" required></label>
+  <button>Join</button>
+</form>
+
+<form id="song" hidden>
+  <p id="hello"></p>
+  <label>YouTube or Spotify link <input id="url" type="url" required></label>
+  <button>Send song</button>
+  <p id="current" hidden>Your song: <a id="currentLink" target="_blank" rel="noopener"></a></p>
+</form>
+<p id="message"></p>
+
+<script src="/common.js"></script>
+<script>
+  const sessionPath = `/api/sessions/${encodeURIComponent(new URLSearchParams(location.search).get("s"))}`;
+
+  async function refresh() {
+    const { theme, status, songCount, me } = await api(sessionPath);
+    $("theme").textContent = theme;
+    $("count").textContent = `Songs in: ${songCount}`;
+    $("join").hidden = !!me;
+    $("song").hidden = !me || status !== "submitting";
+    if (me) $("hello").textContent = `You're in as ${me.name}`;
+    $("current").hidden = !me?.song;
+    if (me?.song) {
+      const { source, trackId } = me.song;
+      const link = source === "youtube"
+        ? `https://www.youtube.com/watch?v=${trackId}`
+        : `https://open.spotify.com/track/${trackId}`;
+      $("currentLink").href = $("currentLink").textContent = link;
+    }
+  }
+
+  async function run(action) {
+    try {
+      showMessage("");
+      await action();
+      await refresh();
+    } catch (err) {
+      showMessage(err.message);
+    }
+  }
+
+  $("join").onsubmit = (event) => {
+    event.preventDefault();
+    run(() => api(`${sessionPath}/join`, "POST", { name: $("name").value }));
+  };
+  $("song").onsubmit = (event) => {
+    event.preventDefault();
+    run(async () => {
+      await api(`${sessionPath}/song`, "PUT", { url: $("url").value });
+      $("url").value = "";
+    });
+  };
+
+  run(async () => {});
+  setInterval(() => refresh().catch(() => {}), 3000);
+</script>

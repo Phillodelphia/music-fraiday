@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music night admin</title>
+<link rel="stylesheet" href="/style.css">
+<h1 id="theme">Loading…</h1>
+<p id="count"></p>
+<p>Join link:<br><a id="join"></a></p>
+<!-- Next step: an "End submissions" button that sends the token after # to the server. -->
+<p id="message"></p>
+
+<script src="/common.js"></script>
+<script>
+  const id = encodeURIComponent(new URLSearchParams(location.search).get("s"));
+  $("join").href = $("join").textContent = `${location.origin}/join.html?s=${id}`;
+
+  async function refresh() {
+    try {
+      const { theme, songCount } = await api(`/api/sessions/${id}`);
+      $("theme").textContent = theme;
+      $("count").textContent = `Songs in: ${songCount}`;
+    } catch (err) {
+      showMessage(err.message);
+    }
+  }
+  refresh();
+  setInterval(refresh, 3000);
+</script>

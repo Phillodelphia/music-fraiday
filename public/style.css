@@ -1,0 +1,5 @@
+body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1rem; }
+input, button { font: inherit; padding: .5rem; }
+input { width: 100%; box-sizing: border-box; margin: .5rem 0; }
+a { word-break: break-all; }
+#message { color: #b00020; }
