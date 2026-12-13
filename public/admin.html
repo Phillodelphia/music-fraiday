@@ -4,25 +4,49 @@
 <title>Music night admin</title>
 <link rel="stylesheet" href="/style.css">
 <h1 id="theme">Loading…</h1>
+<p id="status"></p>
 <p id="count"></p>
 <p>Join link:<br><a id="join"></a></p>
-<!-- Next step: an "End submissions" button that sends the token after # to the server. -->
+<button id="endSubmissions" hidden>End submissions</button>
+<button id="endVoting" hidden>End voting</button>
 <p id="message"></p>
 
 <script src="/common.js"></script>
 <script>
   const id = encodeURIComponent(new URLSearchParams(location.search).get("s"));
+  const adminToken = location.hash.slice(1);
   $("join").href = $("join").textContent = `${location.origin}/join.html?s=${id}`;
 
   async function refresh() {
+    const { theme, status, songCount } = await api(`/api/sessions/${id}`);
+    $("theme").textContent = theme;
+    $("status").textContent = `Stage: ${status}`;
+    $("count").textContent = `Songs in: ${songCount}`;
+    $("endSubmissions").hidden = status !== "submitting";
+    $("endVoting").hidden = status !== "voting";
+  }
+
+  async function adminAction(action, question) {
+    if (!confirm(question)) return;
     try {
-      const { theme, songCount } = await api(`/api/sessions/${id}`);
-      $("theme").textContent = theme;
-      $("count").textContent = `Songs in: ${songCount}`;
+      showMessage("");
+      const res = await fetch(`/api/sessions/${id}/${action}`, {
+        method: "POST",
+        headers: { "X-Admin-Token": adminToken },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong");
+      await refresh();
     } catch (err) {
       showMessage(err.message);
     }
   }
-  refresh();
-  setInterval(refresh, 3000);
+
+  $("endSubmissions").onclick = () =>
+    adminAction("end-submissions", "End submissions? No more songs can be added.");
+  $("endVoting").onclick = () =>
+    adminAction("end-voting", "End voting? No more votes can be cast.");
+
+  refresh().catch((err) => showMessage(err.message));
+  setInterval(() => refresh().catch(() => {}), 3000);
 </script>

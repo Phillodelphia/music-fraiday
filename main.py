@@ -1,5 +1,6 @@
 import secrets
-from fastapi import FastAPI, HTTPException, Request, Response
+import random
+from fastapi import FastAPI, HTTPException, Request, Response, Header
 from pathlib import Path
 #import psycopg2 # for when postgres is setup
 import sqlite3
@@ -47,6 +48,9 @@ class JoinRequest(BaseModel):
 class SongRequest(BaseModel):
     url: str
 
+class VoteRequest(BaseModel):
+    position: int
+
 def getPlayer(session_id, token, db):
     player = db.execute(
         """SELECT p.id, p.display_name, s.source, s.track_id
@@ -59,7 +63,7 @@ def getPlayer(session_id, token, db):
 
 def getSession(session_id, db):
     session = db.execute(
-        "SELECT theme, status FROM sessions WHERE id = ?",
+        "SELECT theme, status, admin_token FROM sessions WHERE id = ?",
         (session_id,),
     ).fetchone()
     if session is None:
@@ -150,6 +154,41 @@ def join_session(session_id: str, body: JoinRequest, request: Request, response:
     )
     return {"name": name}
 
+@app.get("/api/sessions/{session_id}/songs")
+def get_songs(session_id: str, request: Request):
+    token = request.cookies.get(f"player_{session_id}")
+    with database() as db:
+        session = getSession(session_id, db)
+        if session[1] == "submitting":
+            raise HTTPException(409, "Not able to list all songs during submission phase")
+        player = getPlayer(session_id, token, db)
+        songs = db.execute(
+            """SELECT s.id, s.position, s.source, s.track_id, s.participant_id
+                 FROM submissions s JOIN participants p ON p.id = s.participant_id
+                WHERE p.session_id = ?
+                ORDER BY s.position""",
+            (session_id,),
+        ).fetchall()
+
+        voted_id = None
+        if player:
+            vote = db.execute(
+                "SELECT submission_id FROM votes WHERE voter_id = ?",
+                (player[0],),
+            ).fetchone()
+            if vote:
+                voted_id = vote[0]
+    return [
+        {
+            "position": position,
+            "source": source,
+            "trackId": track_id,
+            "mine": player is not None and participant_id == player[0],
+            "voted": song_id == voted_id,
+        }
+        for song_id, position, source, track_id, participant_id in songs
+    ]
+
 @app.put("/api/sessions/{session_id}/song")
 def add_song(session_id: str, body: SongRequest, request: Request):
     token = request.cookies.get(f"player_{session_id}")
@@ -173,5 +212,79 @@ def add_song(session_id: str, body: SongRequest, request: Request):
         )
 
         return { "source": source, "trackId": track_id }
+
+@app.post("/api/sessions/{session_id}/end-submissions")
+def end_submissions(session_id: str, x_admin_token: str = Header()):
+    with database() as db:
+        session = getSession(session_id, db)
+        if not secrets.compare_digest(session[2], x_admin_token):
+            raise HTTPException(403, "Wrong admin token")
+        if session[1] != "submitting":
+            raise HTTPException(409, "Submissions have already ended")
+        ids = [row[0] for row in db.execute(
+            """SELECT s.id
+                 FROM submissions s JOIN participants p ON p.id = s.participant_id
+                WHERE p.session_id = ?""",
+            (session_id,),
+        )]
+        random.shuffle(ids)
+        for position, submission_id in enumerate(ids, start=1):
+            db.execute(
+                "UPDATE submissions SET position = ? WHERE id = ?",
+                (position, submission_id),
+            )
+        db.execute(
+            "UPDATE sessions SET status = 'voting' WHERE id = ?",
+            (session_id,),
+        )
+        return {"status": "voting"}
+
+
+@app.post("/api/sessions/{session_id}/end-voting")
+def end_voting(session_id: str, x_admin_token: str = Header()):
+    with database() as db:
+        session = getSession(session_id, db)
+        if not secrets.compare_digest(session[2], x_admin_token):
+            raise HTTPException(403, "Wrong admin token")
+        if session[1] != "voting":
+            raise HTTPException(409, "voting have already ended or not started yet")
+        db.execute(
+            "UPDATE sessions SET status = 'results' WHERE id = ?",
+            (session_id,),
+        )
+        return {"status": "results"}
+
+@app.put("/api/sessions/{session_id}/vote")
+def add_vote(session_id: str, body: VoteRequest, request: Request):
+    token = request.cookies.get(f"player_{session_id}")
+    with database() as db:
+        session = getSession(session_id, db)
+        if session[1] != "voting":
+            raise HTTPException(409, "ERROR: Session is not in voting phase")
+        player = getPlayer(session_id, token, db)
+        if not player:
+            raise HTTPException(401, "ERROR: No user found")
+        song = db.execute(
+            """SELECT s.id, s.participant_id
+                 FROM submissions s JOIN participants p ON p.id = s.participant_id
+                WHERE p.session_id = ? AND s.position = ?""",
+            (session_id, body.position),
+        ).fetchone()
+        if song is None:
+            raise HTTPException(404, "ERROR: Song not found")
+        if song[1] == player[0]:
+            raise HTTPException(409, "ERROR: Player is not able to vote for themselves")
+        db.execute(
+            """INSERT INTO votes (session_id, voter_id, submission_id)
+               VALUES (?, ?, ?)
+               ON CONFLICT (session_id, voter_id)
+               DO UPDATE SET submission_id = excluded.submission_id""",
+            (session_id, player[0], song[0]),
+        )
+        return {"position": body.position}
+
+@app.get("/api/sessions/{session_id}/results")
+def get_results(session_id: str):
+    return
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "public", html=True), name="public")

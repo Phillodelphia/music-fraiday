@@ -11,33 +11,145 @@
   <button>Join</button>
 </form>
 
+<p id="hello"></p>
+
 <form id="song" hidden>
-  <p id="hello"></p>
-  <label>YouTube or Spotify link <input id="url" type="url" required></label>
+  <label>YouTube, Spotify or other link <input id="url" type="url" required></label>
   <button>Send song</button>
-  <p id="current" hidden>Your song: <a id="currentLink" target="_blank" rel="noopener"></a></p>
+  <p id="current" hidden>Your song: <a id="currentLink" target="_blank" rel="noopener noreferrer"></a></p>
 </form>
+
+<section id="voting" hidden>
+  <h2 id="slideTitle"></h2>
+  <div id="slide">
+    <div id="player"></div>
+    <p><a id="songLink" target="_blank" rel="noopener noreferrer"></a></p>
+  </div>
+  <ol id="list" hidden></ol>
+  <button id="prev">← Back</button>
+  <button id="next">Next →</button>
+  <button id="skip">Skip to list</button>
+</section>
+
+<p id="ended" hidden>Voting has ended.</p>
 <p id="message"></p>
 
 <script src="/common.js"></script>
 <script>
   const sessionPath = `/api/sessions/${encodeURIComponent(new URLSearchParams(location.search).get("s"))}`;
 
+  let songs = null;   // loaded when voting starts
+  let index = 0;      // songs.length means "show the list"
+  let joined = false;
+  let shown = "";     // which player is on screen, so it isn't reloaded
+
+  function urls({ source, trackId }) {
+    if (source === "youtube") {
+      return {
+        link: `https://www.youtube.com/watch?v=${trackId}`,
+        embed: `https://www.youtube.com/embed/${trackId}`,
+      };
+    }
+    if (source === "spotify") {
+      return {
+        link: `https://open.spotify.com/track/${trackId}`,
+        embed: `https://open.spotify.com/embed/track/${trackId}`,
+      };
+    }
+    return { link: trackId, embed: null };  // "other": already a full URL
+  }
+
+  function setLink(a, url) {
+    a.href = a.textContent = url;
+  }
+
+  function showPlayer(song) {
+    const { link, embed } = urls(song);
+    setLink($("songLink"), link);
+    if (shown === link) return;
+    shown = link;
+    $("player").replaceChildren();
+    if (!embed) return;
+    const frame = document.createElement("iframe");
+    frame.src = embed;
+    frame.width = "100%";
+    frame.height = song.source === "youtube" ? 270 : 152;
+    frame.allow = "autoplay; encrypted-media; fullscreen";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.style.border = "0";
+    $("player").append(frame);
+  }
+
+  function stopPlayer() {
+    $("player").replaceChildren();
+    shown = "";
+  }
+
+  function renderList() {
+    $("list").replaceChildren(...songs.map((song) => {
+      const item = document.createElement("li");
+      item.value = song.position;
+      const a = document.createElement("a");
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      setLink(a, urls(song).link);
+      item.append(a);
+      if (joined) {
+        const button = document.createElement("button");
+        button.textContent = song.mine ? "Your song" : song.voted ? "Voted ✓" : "Vote";
+        button.disabled = song.mine;
+        button.onclick = () => run(async () => {
+          await api(`${sessionPath}/vote`, "PUT", { position: song.position });
+          await loadSongs();
+        });
+        item.append(" ", button);
+      }
+      return item;
+    }));
+  }
+
+  function show(i) {
+    index = Math.max(0, Math.min(i, songs.length));
+    const isList = index === songs.length;
+    $("slide").hidden = isList;
+    $("list").hidden = !isList;
+    $("prev").disabled = index === 0;
+    $("next").disabled = isList;
+    $("skip").hidden = isList;
+    if (isList) {
+      $("slideTitle").textContent = joined ? "Cast your vote" : "All songs";
+      stopPlayer();
+      renderList();
+    } else {
+      $("slideTitle").textContent = `Song ${songs[index].position} of ${songs.length}`;
+      showPlayer(songs[index]);
+    }
+  }
+
+  async function loadSongs() {
+    songs = await api(`${sessionPath}/songs`);
+    show(index);
+  }
+
   async function refresh() {
     const { theme, status, songCount, me } = await api(sessionPath);
     $("theme").textContent = theme;
     $("count").textContent = `Songs in: ${songCount}`;
-    $("join").hidden = !!me;
+    joined = !!me;
+    $("join").hidden = joined || status === "results";
+    $("hello").textContent = me ? `You're in as ${me.name}` : "";
     $("song").hidden = !me || status !== "submitting";
-    if (me) $("hello").textContent = `You're in as ${me.name}`;
     $("current").hidden = !me?.song;
-    if (me?.song) {
-      const { source, trackId } = me.song;
-      const link = source === "youtube"
-        ? `https://www.youtube.com/watch?v=${trackId}`
-        : `https://open.spotify.com/track/${trackId}`;
-      $("currentLink").href = $("currentLink").textContent = link;
+    if (me?.song) setLink($("currentLink"), urls(me.song).link);
+
+    if (status === "voting") {
+      if (!songs) await loadSongs();
+    } else {
+      songs = null;
+      stopPlayer();
     }
+    $("voting").hidden = status !== "voting";
+    $("ended").hidden = status !== "results";
   }
 
   async function run(action) {
@@ -52,7 +164,10 @@
 
   $("join").onsubmit = (event) => {
     event.preventDefault();
-    run(() => api(`${sessionPath}/join`, "POST", { name: $("name").value }));
+    run(async () => {
+      await api(`${sessionPath}/join`, "POST", { name: $("name").value });
+      songs = null;   // reload, so your own song gets marked
+    });
   };
   $("song").onsubmit = (event) => {
     event.preventDefault();
@@ -61,6 +176,15 @@
       $("url").value = "";
     });
   };
+
+  $("prev").onclick = () => show(index - 1);
+  $("next").onclick = () => show(index + 1);
+  $("skip").onclick = () => show(songs.length);
+  document.addEventListener("keydown", (event) => {
+    if (!songs || event.target.tagName === "INPUT") return;
+    if (event.key === "ArrowRight") show(index + 1);
+    if (event.key === "ArrowLeft") show(index - 1);
+  });
 
   run(async () => {});
   setInterval(() => refresh().catch(() => {}), 3000);
