@@ -77,8 +77,6 @@ body:has(#voting:not([hidden])) > #count { display: none; }
   flex: 1;            /* fills the rest of the window */
   min-height: 26rem;
   margin: .5rem 0 0;
-  background-size: cover;
-  background-position: center;
 }
 
 #slideTitle { margin: 0 0 1rem; }
@@ -114,7 +112,7 @@ body:has(#voting:not([hidden])) > #count { display: none; }
 .info h3 { margin: .5rem 0; font-size: clamp(1.25rem, 2.5vw, 2.5rem); }
 
 #list { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; list-style: none; }
-#list li {
+#list li, #ranking li {
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -123,7 +121,7 @@ body:has(#voting:not([hidden])) > #count { display: none; }
   border-radius: .8rem;
   padding: .6rem;
 }
-#list li.voted { border-color: var(--accent); }
+#list li.voted, #ranking li.voted { border-color: var(--accent); }
 .number { min-width: 2rem; font-weight: 600; }
 .thumb {
   flex: none;
@@ -138,6 +136,29 @@ body:has(#voting:not([hidden])) > #count { display: none; }
 
 .controls { text-align: center; padding-top: .75rem; }
 
+/* The thumbnail fills the whole page, and the whole screen in full screen */
+body:has(#voting:not([hidden])),
+body:has(#results:not([hidden])) { max-width: none; }
+body { background-image: var(--picture, none); background-size: cover; background-position: center; background-attachment: fixed; }
+#voting { background: transparent; }
+#voting > *, #results > * { width: 100%; max-width: 88rem; margin-left: auto; margin-right: auto; }
+#voting:fullscreen { background: var(--bg) var(--picture, none) center / cover; }
+#voting:fullscreen > * { max-width: none; }
+
+/* ---------- Results ---------- */
+#results { background: transparent; padding: 0; }
+#ranking { list-style: none; padding: 0; }
+#ranking li { margin-bottom: .75rem; }
+.winner {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.winner .media { gap: .5rem; }
+.winner iframe.youtube { height: auto; aspect-ratio: 16 / 9; }
+.winner iframe.spotify { height: 352px; }
+
 #voting:fullscreen { margin: 0; padding: 3vw; border-radius: 0; }
 #voting:fullscreen #fullscreen { display: none; }   /* Esc leaves full screen */
 
@@ -149,7 +170,9 @@ body:has(#voting:not([hidden])) > #count { display: none; }
   #player iframe.spotify { height: 152px; }
   .info { flex: none; overflow: visible; }
   .thumb { width: 4rem; height: 3rem; }
-  .number { display: none; }
+  #voting .number { display: none; }
+  .winner { grid-template-columns: minmax(0, 1fr); }
+  .winner iframe.spotify { height: 152px; }
 }
 
 [hidden] { display: none !important; }

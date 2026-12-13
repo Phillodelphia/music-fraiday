@@ -298,29 +298,31 @@ def get_results(session_id: str):
     with database() as db:
         session = getSession(session_id, db)
         if session[1] != "results":
-            raise HTTPException(409, "ERROR: Results not available yet")
+            raise HTTPException(409, "Results not available yet")
         result = db.execute(
-            """
-            SELECT s.position, s.source, s.track_id, p.display_name, count(v.voter_id) AS votes
-            FROM submissions s
-            JOIN participants p ON p.id = s.participant_id
-            LEFT JOIN votes v ON v.submission_id = s.id
-            WHERE p.session_id = ?
-            GROUP BY s.id, p.display_name
-            ORDER BY votes DESC, s.position
-            """,
+            """SELECT s.position, s.source, s.track_id, s.title, s.artist, s.thumbnail,
+                      p.display_name, count(v.voter_id) AS votes
+                 FROM submissions s
+                 JOIN participants p ON p.id = s.participant_id
+                 LEFT JOIN votes v ON v.submission_id = s.id
+                WHERE p.session_id = ?
+                GROUP BY s.id, p.display_name
+                ORDER BY votes DESC, s.position""",
             (session_id,),
         ).fetchall()
 
-        return [
+    return [
         {
             "position": position,
             "source": source,
             "trackId": track_id,
+            "title": title,
+            "artist": artist,
+            "thumbnail": thumbnail,
             "name": name,
-            "votes": votes
+            "votes": votes,
         }
-        for position, source, track_id, name, votes in result
+        for position, source, track_id, title, artist, thumbnail, name, votes in result
     ]
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "public", html=True), name="public")

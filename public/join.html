@@ -44,7 +44,8 @@
 
 <section id="results" hidden>
   <h2 id="winner"></h2>
-  <ol id="ranking"></ol>
+  <ul id="ranking"></ul>
+  <div id="winners"></div>
 </section>
 
 <p id="message"></p>
@@ -85,15 +86,19 @@
     shown = link;
     $("player").replaceChildren();
     if (!embed) return;
+    $("player").append(makeFrame(song));
+  }
+
+  function makeFrame(song) {
     const frame = document.createElement("iframe");
-    frame.src = embed;
+    frame.src = urls(song).embed;
     frame.className = song.source;
     frame.width = "100%";
     frame.height = song.source === "youtube" ? 270 : 152;
     frame.allow = "autoplay; encrypted-media; fullscreen";
     frame.referrerPolicy = "strict-origin-when-cross-origin";
     frame.style.border = "0";
-    $("player").append(frame);
+    return frame;
   }
 
   function stopPlayer() {
@@ -108,26 +113,34 @@
     return el;
   }
 
-  // One row per song: thumbnail, title and artist, and the vote button
+  function songLink(song) {
+    const link = element("a");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    setLink(link, urls(song).link);
+    if (song.title) link.textContent = song.title;
+    return link;
+  }
+
+  // Number, thumbnail, title and a line of extra text
+  function songRow(number, song, detail) {
+    const item = element("li");
+    const thumb = element("div", "thumb", "♪");
+    if (song.thumbnail) {
+      thumb.textContent = "";
+      thumb.style.backgroundImage = `url(${JSON.stringify(song.thumbnail)})`;
+    }
+    const text = element("div", "text");
+    text.append(songLink(song), element("small", "", detail));
+    item.append(element("span", "number", `#${number}`), thumb, text);
+    return item;
+  }
+
+  // One row per song, with the vote button
   function renderList() {
     $("list").replaceChildren(...songs.map((song) => {
-      const item = element("li", song.voted ? "voted" : "");
-
-      const thumb = element("div", "thumb", "♪");
-      if (song.thumbnail) {
-        thumb.textContent = "";
-        thumb.style.backgroundImage = `url(${JSON.stringify(song.thumbnail)})`;
-      }
-
-      const link = element("a");
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      setLink(link, urls(song).link);
-      if (song.title) link.textContent = song.title;
-
-      const text = element("div", "text");
-      text.append(link, element("small", "", song.artist));
-      item.append(element("span", "number", `#${song.position}`), thumb, text);
+      const item = songRow(song.position, song, song.artist);
+      if (song.voted) item.className = "voted";
 
       if (joined) {
         const button = element("button", "", song.mine ? "Your song" : song.voted ? "Voted ✓" : "Vote");
@@ -182,6 +195,22 @@
 
   let results = null;
 
+  function winnerCard(song) {
+    const card = element("div", "winner");
+    const media = element("div", "media");
+    if (urls(song).embed) media.append(makeFrame(song));
+    media.append(songLink(song));
+    const info = element("aside", "info");
+    info.append(
+      element("h3", "", song.title ?? "Unknown title"),
+      element("p", "", song.artist),
+      element("p", "", `Added by ${song.name}`),
+      element("p", "", `Votes: ${song.votes}`),
+    );
+    card.append(media, info);
+    return card;
+  }
+
   async function loadResults() {
     results = await api(`${sessionPath}/results`);
     const top = results[0]?.votes ?? 0;
@@ -189,15 +218,17 @@
     $("winner").textContent = winners.length
       ? `Winner: ${winners.map((song) => song.name).join(" & ")}`
       : "No votes were cast";
+
+    // Songs with the same number of votes share a place
     $("ranking").replaceChildren(...results.map((song) => {
-      const item = document.createElement("li");
-      const a = document.createElement("a");
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      setLink(a, urls(song).link);
-      item.append(`${song.name}, votes: ${song.votes} `, a);
-      return item;
+      const place = results.findIndex((other) => other.votes === song.votes) + 1;
+      const row = songRow(place, song, `Added by ${song.name}`);
+      if (winners.includes(song)) row.className = "voted";
+      row.append(element("strong", "", `Votes: ${song.votes}`));
+      return row;
     }));
+    $("winners").replaceChildren(...winners.map(winnerCard));
+    setBackground(winners[0]?.thumbnail);
   }
 
   async function refresh() {
