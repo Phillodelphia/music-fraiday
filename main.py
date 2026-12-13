@@ -1,11 +1,14 @@
 import secrets
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from pathlib import Path
 #import psycopg2 # for when postgres is setup
 import sqlite3
 from pydantic import BaseModel
 from contextlib import asynccontextmanager, contextmanager
 from fastapi.staticfiles import StaticFiles   # put this with your imports
+from fastapi.responses import JSONResponse
+from links import parse_link
+
 
 # Database schema for SQL
 SCHEMA_FILE = Path(__file__).parent / "schemalite.sql"
@@ -38,9 +41,15 @@ app = FastAPI(lifespan=lifespan)
 class NewSession(BaseModel):
     theme: str
 
+class JoinRequest(BaseModel):
+    name: str
+
+class SongRequest(BaseModel):
+    url: str
+
 def getPlayer(session_id, token, db):
     player = db.execute(
-        """SELECT p.display_name, s.source, s.track_id
+        """SELECT p.id, p.display_name, s.source, s.track_id
                 FROM participants p
                 LEFT JOIN submissions s ON s.participant_id = p.id
             WHERE p.token = ? AND p.session_id = ?""",
@@ -56,6 +65,10 @@ def getSession(session_id, db):
     if session is None:
         raise HTTPException(404, "Session not found")
     return session
+
+@app.exception_handler(HTTPException)
+def http_error(request: Request, exc: HTTPException):
+    return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
 
 @app.post("/api/sessions")
 def create_session(body: NewSession):
@@ -97,7 +110,7 @@ def get_session(session_id: str, request: Request):
 
     current_player = None
     if player:
-        name, source, track_id = player
+        _, name, source, track_id = player
         song = {"source": source, "trackId": track_id} if source else None
         current_player = {"name": name, "song": song}
 
@@ -107,5 +120,58 @@ def get_session(session_id: str, request: Request):
         "songCount": song_count,
         "me": current_player,
     }
+
+@app.post("/api/sessions/{session_id}/join")
+def join_session(session_id: str, body: JoinRequest, request: Request, response: Response):
+    name = body.name.strip()[:30]
+    if not name:
+        raise HTTPException(400, "Enter a username")
+    
+    token = request.cookies.get(f"player_{session_id}")
+    with database() as db:
+        session = getSession(session_id, db)
+        player = getPlayer(session_id, token, db)
+        if player:
+            raise HTTPException(409, "You have already joined") 
+
+        new_token = secrets.token_urlsafe(24)
+        result = db.execute(
+            """INSERT INTO participants (session_id, display_name, token)
+               VALUES (?, ?, ?)
+               ON CONFLICT (session_id, display_name) DO NOTHING""",
+            (session_id, name, new_token),
+        )
+        if result.rowcount == 0:
+            raise HTTPException(409, "That name is taken")
+
+    response.set_cookie(
+        f"player_{session_id}", new_token,
+        httponly=True, samesite="lax", max_age=7 * 24 * 60 * 60,
+    )
+    return {"name": name}
+
+@app.put("/api/sessions/{session_id}/song")
+def add_song(session_id: str, body: SongRequest, request: Request):
+    token = request.cookies.get(f"player_{session_id}")
+    with database() as db:
+        session = getSession(session_id, db)
+        player = getPlayer(session_id, token, db)
+        if not player:
+            raise HTTPException(401, "Join the session first")
+        if session[1] != "submitting":
+            raise HTTPException(409, "Submission phase has ended.")
+        song = parse_link(body.url)
+        if song is None:
+            raise HTTPException(400, "URL could not be parsed")
+        source, track_id = song
+        db.execute(
+            """INSERT INTO submissions (participant_id, source, track_id)
+               VALUES (?, ?, ?)
+               ON CONFLICT (participant_id)
+               DO UPDATE SET source = excluded.source, track_id = excluded.track_id""",
+               (player[0], source, track_id)
+        )
+
+        return { "source": source, "trackId": track_id }
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "public", html=True), name="public")
