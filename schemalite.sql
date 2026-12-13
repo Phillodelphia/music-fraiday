@@ -20,5 +20,16 @@ CREATE TABLE IF NOT EXISTS submissions (
   id             INTEGER PRIMARY KEY,
   participant_id INTEGER NOT NULL UNIQUE REFERENCES participants(id) ON DELETE CASCADE,
   source         TEXT NOT NULL,
-  track_id       TEXT NOT NULL
+  track_id       TEXT NOT NULL,   -- for "other" this is the full URL
+  title          TEXT,
+  artist         TEXT,
+  thumbnail      TEXT,
+  position       INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS votes (
+  session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+  voter_id      INTEGER NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+  submission_id INTEGER NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+  UNIQUE (session_id, voter_id)
 );

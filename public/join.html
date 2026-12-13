@@ -22,19 +22,31 @@
 <section id="voting" hidden>
   <h2 id="slideTitle"></h2>
   <div id="slide">
-    <div id="player"></div>
-    <p><a id="songLink" target="_blank" rel="noopener noreferrer"></a></p>
+    <div class="media">
+      <div id="player"></div>
+      <p><a id="songLink" target="_blank" rel="noopener noreferrer"></a></p>
+    </div>
+    <aside class="info">
+      <p id="songNumber"></p>
+      <h3 id="songTitle"></h3>
+      <p id="songArtist"></p>
+      <p id="songSource"></p>
+    </aside>
   </div>
   <ol id="list" hidden></ol>
-  <button id="prev">← Back</button>
-  <button id="next">Next →</button>
-  <button id="skip">Skip to list</button>
+  <div class="controls">
+    <button id="prev">← Back</button>
+    <button id="next">Next →</button>
+    <button id="skip">Skip to list</button>
+    <button id="fullscreen">Full screen</button>
+  </div>
 </section>
 
 <section id="results" hidden>
   <h2 id="winner"></h2>
   <ol id="ranking"></ol>
 </section>
+
 <p id="message"></p>
 
 <script src="/common.js"></script>
@@ -75,6 +87,7 @@
     if (!embed) return;
     const frame = document.createElement("iframe");
     frame.src = embed;
+    frame.className = song.source;
     frame.width = "100%";
     frame.height = song.source === "youtube" ? 270 : 152;
     frame.allow = "autoplay; encrypted-media; fullscreen";
@@ -96,6 +109,7 @@
       a.target = "_blank";
       a.rel = "noopener noreferrer";
       setLink(a, urls(song).link);
+      if (song.title) a.textContent = song.title;
       item.append(a);
       if (joined) {
         const button = document.createElement("button");
@@ -124,9 +138,24 @@
       stopPlayer();
       renderList();
     } else {
-      $("slideTitle").textContent = `Song ${songs[index].position} of ${songs.length}`;
-      showPlayer(songs[index]);
+      const song = songs[index];
+      $("slideTitle").textContent = $("theme").textContent;
+      $("songNumber").textContent = `Song ${song.position} of ${songs.length}`;
+      $("songTitle").textContent = song.title ?? "Unknown title";
+      $("songArtist").textContent = song.artist ?? "";
+      $("songSource").textContent =
+        { youtube: "YouTube", spotify: "Spotify" }[song.source] ?? "Link";
+      showPlayer(song);
     }
+    setBackground(isList ? null : songs[index].thumbnail);
+  }
+
+  // The dark layer on top keeps the picture from taking over
+  function setBackground(picture) {
+    const shade = "rgba(21, 18, 31, 0.82)";
+    $("voting").style.backgroundImage = picture
+      ? `linear-gradient(${shade}, ${shade}), url(${JSON.stringify(picture)})`
+      : "";
   }
 
   async function loadSongs() {
@@ -201,6 +230,7 @@
     });
   };
 
+  $("fullscreen").onclick = () => $("voting").requestFullscreen();
   $("prev").onclick = () => show(index - 1);
   $("next").onclick = () => show(index + 1);
   $("skip").onclick = () => show(songs.length);

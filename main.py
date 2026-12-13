@@ -8,7 +8,9 @@ from pydantic import BaseModel
 from contextlib import asynccontextmanager, contextmanager
 from fastapi.staticfiles import StaticFiles   # put this with your imports
 from fastapi.responses import JSONResponse
+
 from links import parse_link
+from songinfo import fetch_info
 
 
 # Database schema for SQL
@@ -203,15 +205,18 @@ def add_song(session_id: str, body: SongRequest, request: Request):
         if song is None:
             raise HTTPException(400, "URL could not be parsed")
         source, track_id = song
+        info = fetch_info(source, track_id)
         db.execute(
-            """INSERT INTO submissions (participant_id, source, track_id)
-               VALUES (?, ?, ?)
-               ON CONFLICT (participant_id)
-               DO UPDATE SET source = excluded.source, track_id = excluded.track_id""",
-               (player[0], source, track_id)
+            """INSERT INTO submissions
+                      (participant_id, source, track_id, title, artist, thumbnail)
+               VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT (participant_id) DO UPDATE SET
+                      source = excluded.source, track_id = excluded.track_id,
+                      title = excluded.title, artist = excluded.artist,
+                      thumbnail = excluded.thumbnail""",
+            (player[0], source, track_id, info["title"], info["artist"], info["thumbnail"]),
         )
-
-        return { "source": source, "trackId": track_id }
+    return {"source": source, "trackId": track_id}
 
 @app.post("/api/sessions/{session_id}/end-submissions")
 def end_submissions(session_id: str, x_admin_token: str = Header()):
