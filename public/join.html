@@ -3,6 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Join music night</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/side.css">
 <h1 id="theme">Loading…</h1>
 <p id="count"></p>
 
@@ -183,9 +184,9 @@
   // The dark layer on top keeps the picture from taking over
   function setBackground(picture) {
     const shade = "rgba(21, 18, 31, 0.82)";
-    $("voting").style.backgroundImage = picture
+    document.documentElement.style.setProperty("--picture", picture
       ? `linear-gradient(${shade}, ${shade}), url(${JSON.stringify(picture)})`
-      : "";
+      : "none");
   }
 
   async function loadSongs() {
@@ -278,7 +279,7 @@
     });
   };
 
-  $("fullscreen").onclick = () => $("voting").requestFullscreen();
+  $("fullscreen").onclick = () => document.documentElement.requestFullscreen();
   $("prev").onclick = () => show(index - 1);
   $("next").onclick = () => show(index + 1);
   $("skip").onclick = () => show(songs.length);
@@ -291,3 +292,4 @@
   run(async () => {});
   setInterval(() => refresh().catch(() => {}), 3000);
 </script>
+<script src="/side.js"></script>

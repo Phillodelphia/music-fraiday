@@ -1,0 +1,10 @@
+# Local development database only. Don't use this password anywhere else.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: devpassword
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["data:/var/lib/postgresql"]
+volumes:
+  data:
